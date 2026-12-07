@@ -43,6 +43,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { submitLead, fetchBusySlots, uploadFile } from "@/lib/cbf";
+import { trackContactConversion } from "@/lib/tracking";
 
 const STEPS = [
   { id: 1, title: "Información", description: "Tus datos básicos" },
@@ -377,6 +378,7 @@ export default function FormularioMultiStep({ onSubmitComplete }: FormularioMult
       };
 
       await submitLead(payload);
+      trackContactConversion();
       localStorage.removeItem(STORAGE_KEY);
       toast.success("¡Embudo completado exitosamente! Tu solicitud está siendo procesada.");
 

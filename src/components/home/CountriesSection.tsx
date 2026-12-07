@@ -78,7 +78,8 @@ const CountriesSection = () => {
   const navigate = useNavigate();
   const { user } = useSiteUser();
 
-  const whatsappNumber = user?.telefono_usuario?.replace(/\D/g, '') || '525512345678';
+  // El WhatsApp de Raquel en CBF. Sin él, WhatsApp pide elegir el contacto (como Patrimonio): nunca un número de relleno.
+  const whatsappNumber = user?.telefono_usuario?.replace(/\D/g, '') ?? '';
 
   const getWhatsappUrl = (msg: string) => {
     return `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(msg)}`;
