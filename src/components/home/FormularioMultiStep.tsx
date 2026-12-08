@@ -43,6 +43,15 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { submitLead, fetchBusySlots, uploadFile } from "@/lib/cbf";
+import { useSiteUser } from "@/hooks/useSiteUser";
+import ConsentimientoSolicitud from "@/components/home/ConsentimientoSolicitud";
+import { nombreDelSitio } from "@/lib/consentimientoCaptacion";
+import {
+  ConsentimientoNoOtorgado,
+  consentimientoDeLaSolicitud,
+  puedeCapturarDatosFinancieros,
+  type ConsentimientoDeLaSolicitud,
+} from "@/lib/consentimientoSolicitud";
 import { trackContactConversion } from "@/lib/tracking";
 
 const STEPS = [
@@ -195,6 +204,14 @@ export default function FormularioMultiStep({ onSubmitComplete }: FormularioMult
   const [currentStep, setCurrentStep] = useState(1);
   const [completedSteps, setCompletedSteps] = useState<number[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  // HPY-195 (IMPL-CBF-2; owner, entrada 111): el aviso y el consentimiento de Homepty.com antes del presupuesto, como en su propio embudo de
+  // compra. Ninguna casilla nace marcada ni va al borrador (son estado, no campos del formulario).
+  const { user, site } = useSiteUser();
+  const [aceptaAviso, setAceptaAviso] = useState(false);
+  const [aceptaDatos, setAceptaDatos] = useState(false);
+  const [autorizaCorreo, setAutorizaCorreo] = useState(false);
+  const [autorizaWhatsapp, setAutorizaWhatsapp] = useState(false);
+  const consentimientoCompleto = puedeCapturarDatosFinancieros({ aceptaAviso, aceptaDatos });
   const [documentosUrls, setDocumentosUrls] = useState<Record<string, string>>({});
   const [uploadingDocs, setUploadingDocs] = useState<Record<string, boolean>>({});
 
@@ -302,6 +319,12 @@ export default function FormularioMultiStep({ onSubmitComplete }: FormularioMult
       return;
     }
 
+    // HPY-195 (IMPL-CBF-2): presupuesto, financiamiento y documentos sólo después del aviso y el consentimiento.
+    if (currentStep === 3 && !consentimientoCompleto) {
+      toast.error(new ConsentimientoNoOtorgado().message);
+      return;
+    }
+
     if (!completedSteps.includes(currentStep)) {
       setCompletedSteps([...completedSteps, currentStep]);
     }
@@ -320,6 +343,10 @@ export default function FormularioMultiStep({ onSubmitComplete }: FormularioMult
   };
 
   const handleStepClick = (stepId: number) => {
+    if (stepId > 3 && !consentimientoCompleto) {
+      toast.error(new ConsentimientoNoOtorgado().message);
+      return;
+    }
     if (completedSteps.includes(stepId) || stepId === currentStep) {
       setCurrentStep(stepId);
       window.scrollTo({ top: 0, behavior: "smooth" });
@@ -338,11 +365,22 @@ export default function FormularioMultiStep({ onSubmitComplete }: FormularioMult
       return;
     }
 
+    // HPY-195 (IMPL-CBF-2): el aviso y el consentimiento viajan en el mismo POST del lead; sin ellos no se envía nada.
+    let consentimiento: ConsentimientoDeLaSolicitud;
+    try {
+      consentimiento = consentimientoDeLaSolicitud({ aceptaAviso, aceptaDatos, correo: autorizaCorreo, whatsapp: autorizaWhatsapp });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : new ConsentimientoNoOtorgado().message);
+      setCurrentStep(3);
+      return;
+    }
+
     setIsSubmitting(true);
     const data = getValues();
 
     try {
       const payload = {
+        consentimiento,
         nombre_completo: data.nombreCompleto,
         email: data.email,
         telefono: data.telefono,
@@ -446,6 +484,12 @@ export default function FormularioMultiStep({ onSubmitComplete }: FormularioMult
   const documentosDisponibles = watch("documentosDisponibles") || [];
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    // HPY-195 (IMPL-CBF-2): sin el aviso y el consentimiento no se sube un solo documento.
+    if (!consentimientoCompleto) {
+      toast.error(new ConsentimientoNoOtorgado().message);
+      e.target.value = "";
+      return;
+    }
     const file = e.target.files?.[0];
     if (!file || !activeUploadId) return;
 
@@ -947,6 +991,27 @@ export default function FormularioMultiStep({ onSubmitComplete }: FormularioMult
           </div>
         )}
 
+        {/* HPY-195 (IMPL-CBF-2): el aviso y el consentimiento de Homepty.com antes de capturar presupuesto, financiamiento o documentos */}
+        {currentStep === 3 && (
+          <div className="mt-8">
+            <ConsentimientoSolicitud
+              nombre={nombreDelSitio(site, user)}
+              aceptaAviso={aceptaAviso}
+              onAceptaAviso={(valor) => {
+                setAceptaAviso(valor);
+                if (!valor) setAceptaDatos(false);
+              }}
+              aceptaDatos={aceptaDatos}
+              onAceptaDatos={setAceptaDatos}
+              correo={autorizaCorreo}
+              onCorreo={setAutorizaCorreo}
+              whatsapp={autorizaWhatsapp}
+              onWhatsapp={setAutorizaWhatsapp}
+              disabled={isSubmitting}
+            />
+          </div>
+        )}
+
         {/* PASO 4: Presupuesto y Financiamiento */}
         {currentStep === 4 && (
           <div className="space-y-6 animate-fadeIn">
@@ -1336,7 +1401,7 @@ export default function FormularioMultiStep({ onSubmitComplete }: FormularioMult
                 <div className="text-xs text-[#6E6259] leading-relaxed">
                   <p className="font-sans font-semibold text-[#2E251E] mb-1">Políticas de Privacidad e Integridad:</p>
                   <p>
-                    Toda la información adjuntada será transferida de manera cifrada directamente a la base de datos de tu asesor inmobiliario. No se divulga con ninguna plataforma externa de terceros.
+                    Toda la información adjuntada será transferida de manera cifrada directamente a la base de datos de tu asesor inmobiliario, conforme al Aviso de Privacidad de Homepty.
                   </p>
                 </div>
               </div>
@@ -1373,7 +1438,7 @@ export default function FormularioMultiStep({ onSubmitComplete }: FormularioMult
           <Button
             type="button"
             onClick={handleFormSubmit}
-            disabled={isSubmitting}
+            disabled={isSubmitting || !consentimientoCompleto}
             className="rounded-full px-8 bg-[#B76E4D] hover:bg-[#9a5435] font-sans text-sm text-white shadow-md hover:scale-[1.03] transition-all duration-300"
           >
             {isSubmitting ? (
