@@ -47,6 +47,8 @@ import {
   fetchAmenidades,
   geocodeAddress,
 } from "@/lib/sellerInquiry";
+import ConsentimientoCaptacion from "@/components/home/ConsentimientoCaptacion";
+import { consentimientoDeLaCaptacion, nombreDelSitio, type ConsentimientoDeCaptacion } from "@/lib/consentimientoCaptacion";
 import { trackContactConversion } from "@/lib/tracking";
 
 // ─── Constants ─────────────────────────────────────────────────────────────
@@ -179,6 +181,12 @@ export default function FormularioVenderPropiedad() {
   const [uploadingDocs, setUploadingDocs] = useState<Record<string, boolean>>({});
   const [amenidades, setAmenidades] = useState<{ id_amenidad: number; nombre_amenidad: string }[]>([]);
   const [selectedAmenidades, setSelectedAmenidades] = useState<number[]>([]);
+
+  // HPY-195: el aviso de privacidad con el consentimiento expreso (obligatorio) y la autorización por canal (opcional). No van al
+  // borrador: se dan al enviar.
+  const [aceptaAviso, setAceptaAviso] = useState(false);
+  const [autorizaCorreo, setAutorizaCorreo] = useState(false);
+  const [autorizaWhatsapp, setAutorizaWhatsapp] = useState(false);
 
   const form = useForm<FormData>({
     resolver: zodResolver(fullSchema),
@@ -346,6 +354,15 @@ export default function FormularioVenderPropiedad() {
       return;
     }
 
+    // Sin el aviso aceptado no se sube ni se envía nada.
+    let consentimiento: ConsentimientoDeCaptacion;
+    try {
+      consentimiento = consentimientoDeLaCaptacion({ aceptaAviso, correo: autorizaCorreo, whatsapp: autorizaWhatsapp });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Para enviar tu solicitud, acepta el aviso de privacidad.");
+      return;
+    }
+
     setIsSubmitting(true);
     try {
       const estadoNombre = estados.find((e) => e.id_estado === data.id_estado)?.nombre_estado ?? "";
@@ -401,6 +418,7 @@ export default function FormularioVenderPropiedad() {
         imagenes: uploadedImages,
         documentos: uploadedDocs,
         amenidades: selectedAmenidades,
+        consentimiento,
       });
 
       trackContactConversion();
@@ -426,8 +444,8 @@ export default function FormularioVenderPropiedad() {
         </div>
         <h2 className="font-serif text-3xl text-[#2E251E] font-medium">Solicitud enviada</h2>
         <p className="font-sans text-sm text-[#6E6259] max-w-md leading-relaxed">
-          Recibimos los datos de tu propiedad. Raquel Meléndrez revisará tu expediente y se pondrá
-          en contacto contigo muy pronto para presentarte una estrategia de venta personalizada.
+          Recibimos los datos de tu propiedad. {nombreDelSitio(site, user) ?? "Tu asesor"} revisará tu expediente y se
+          pondrá en contacto contigo muy pronto para presentarte una estrategia de venta personalizada.
         </p>
         <p className="text-[10px] uppercase tracking-widest text-[#6E6259]/50 font-sans">Redirigiendo al inicio…</p>
       </div>
@@ -1025,6 +1043,17 @@ export default function FormularioVenderPropiedad() {
                   );
                 })()}
               </div>
+
+              <ConsentimientoCaptacion
+                nombre={nombreDelSitio(site, user)}
+                aceptaAviso={aceptaAviso}
+                onAceptaAviso={setAceptaAviso}
+                correo={autorizaCorreo}
+                onCorreo={setAutorizaCorreo}
+                whatsapp={autorizaWhatsapp}
+                onWhatsapp={setAutorizaWhatsapp}
+                disabled={isSubmitting}
+              />
             </div>
           )}
         </div>
@@ -1044,6 +1073,7 @@ export default function FormularioVenderPropiedad() {
 
           {currentStep < STEPS.length ? (
             <Button
+              key="siguiente"
               type="button"
               onClick={handleNext}
               disabled={isSubmitting}
@@ -1054,8 +1084,9 @@ export default function FormularioVenderPropiedad() {
             </Button>
           ) : (
             <Button
+              key="enviar"
               type="submit"
-              disabled={isSubmitting}
+              disabled={isSubmitting || !aceptaAviso}
               className="rounded-full px-8 bg-[#B76E4D] hover:bg-[#9a5435] font-sans text-sm text-white shadow-md hover:scale-[1.03] transition-all duration-300"
             >
               {isSubmitting ? (
