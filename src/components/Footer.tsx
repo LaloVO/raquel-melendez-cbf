@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { useSiteUser } from '@/hooks/useSiteUser';
+import { AVISO_URL, TERMINOS_URL } from '@/lib/consentimientoCaptacion';
 
 const Footer = () => {
   const { site, user } = useSiteUser();
@@ -116,6 +117,15 @@ const Footer = () => {
 
       <div className="max-w-[90rem] mx-auto border-t border-[#4A3F35]/50 mt-16 pt-8 flex flex-col md:flex-row justify-between items-center gap-4 text-[10px] uppercase tracking-[0.2em] text-[#FAF7F2]/40 font-sans">
         <p>© {new Date().getFullYear()} Raquel Meléndrez Inmobiliaria. Todos los derechos reservados.</p>
+        {/* HPY-195 (REV-195-CONSUMIDORES F2): el aviso y los términos viven en Homepty.com; el pie no los ligaba. */}
+        <p className="flex gap-4">
+          <a href={AVISO_URL} target="_blank" rel="noopener noreferrer" className="hover:text-[#B76E4D] transition-colors">
+            Aviso de Privacidad
+          </a>
+          <a href={TERMINOS_URL} target="_blank" rel="noopener noreferrer" className="hover:text-[#B76E4D] transition-colors">
+            Términos y Condiciones
+          </a>
+        </p>
         <p className="font-light">
           Miembro de{' '}
           <a href="https://homepty.com" target="_blank" rel="noopener noreferrer" className="hover:text-[#B76E4D] font-semibold text-[#FAF7F2]/60 transition-colors">
